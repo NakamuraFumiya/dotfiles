@@ -1,6 +1,6 @@
 ---
 name: rpc-to-pr
-description: Connect RPC をローカルで叩き、curl コマンドとレスポンスを現在ブランチの PR ディスクリプション末尾に追記する。OpeRPC 等の動作確認エビデンスを PR に残したい時に使う。
+description: Connect RPC をローカルで叩き、curl コマンドとレスポンスを現在ブランチの PR ディスクリプション末尾に追記する。動作確認エビデンスを PR に残したい時に使う。
 ---
 
 # Connect RPC 動作確認 → PR 追記
@@ -25,7 +25,9 @@ description: Connect RPC をローカルで叩き、curl コマンドとレス�
 
 ### 2. 接続先の決定
 
-デフォルト `http://localhost:8080`。引数で指定があればそれを使う。
+デフォルトは `http://localhost:<port>` で、ポートはプロジェクトの設定（compose, README, `cmd/`）から推定。引数で指定があればそれを使う。
+
+**Note**: 内部運用 RPC など host にポートマッピングされていないケースもある。その場合は `docker exec <container> curl ...` パターンで叩く必要があるため、ホスト直叩きで接続拒否されたら docker exec も試す。プロジェクト固有のアクセス方法は memory を参照。
 
 ### 3. トークンの取得
 
@@ -33,6 +35,7 @@ description: Connect RPC をローカルで叩き、curl コマンドとレス�
 
 - 環境変数 `RPC_TOKEN` があればそれを使う（curl 内で `$RPC_TOKEN` として参照）
 - なければユーザーに JWT トークンの入力を求める
+- 認証不要のエンドポイント（内部 RPC 等）はスキップ
 - **トークンをファイルに書かない。echo / cat で出さない。**
 
 ### 4. リクエストボディの構築
@@ -48,9 +51,17 @@ curl -s --location 'HOST/PACKAGE.SERVICE/METHOD' \
   --data 'REQUEST_BODY'
 ```
 
-レスポンスを `jq` で整形して保存（実行はするが、トークンは表に出さない）。
+レスポンスを `jq` で整形して保存（実行はするが、トークンは表に出さない）。レスポンスサイズが大きい場合は次のステップで方針を確認。
 
-### 6. 現在ブランチの PR を検出
+### 6. レスポンスサイズと内容の確認
+
+レスポンスが大きい場合（数十件超 / 数 KB 超）は全件貼らない:
+
+- 件数や主要フィールドのバリエーションを集計してユーザーに提示
+- 「全件 / 各バリエーション 1 件ずつの抜粋 / 単一サンプルのみ」のいずれかを選んでもらう
+- 個人情報（id, name, email 等）が含まれる場合はマスク方針を確認
+
+### 7. 現在ブランチの PR を検出
 
 ```bash
 BRANCH=$(git branch --show-current)
@@ -61,13 +72,13 @@ gh pr list --head "$BRANCH" --json number,url,title --limit 5
 - 1 件: そのまま採用、番号を表示して確認
 - 複数件: 一覧表示して選択させる
 
-### 7. 既存 body の取得
+### 8. 既存 body の取得
 
 ```bash
 gh pr view <number> --json body --jq .body > /tmp/pr-body.md
 ```
 
-### 8. body 末尾に追記して更新
+### 9. body 末尾に追記して更新
 
 追記フォーマット（**Authorization ヘッダのトークンは `<TOKEN>` でマスク**）:
 
@@ -76,10 +87,10 @@ gh pr view <number> --json body --jq .body > /tmp/pr-body.md
 ## RPC 動作確認
 
 ```bash
-curl -s --location 'http://localhost:8080/example.v1.SomeService/ListSomes' \
+curl -s --location 'HOST/PACKAGE.SERVICE/METHOD' \
   --header 'Content-Type: application/json' \
   --header 'Authorization: <TOKEN>' \
-  --data '{"someId":"xxx"}'
+  --data 'REQUEST_BODY'
 ```
 
 <details>
@@ -102,7 +113,7 @@ gh pr edit <number> --body-file /tmp/pr-body-updated.md
 
 更新後、PR URL を表示する。
 
-### 9. 複数メソッドを連続で確認する場合
+### 10. 複数メソッドを連続で確認する場合
 
 2 回目以降は **追記方式**（既存セクションは消さずに `## RPC 動作確認 (2)` のように連番を振る）。複数 RPC を 1 PR で確認するケースを想定。
 
@@ -110,15 +121,16 @@ gh pr edit <number> --body-file /tmp/pr-body-updated.md
 
 ```
 /rpc-to-pr                                  → 対話的に選択
-/rpc-to-pr ListSomes                 → メソッド指定
-/rpc-to-pr ListSomes '{"someId":"xxx"}'  → メソッド + ボディ
-/rpc-to-pr --pr 12 ListSomes        → PR 番号を明示
+/rpc-to-pr SomeMethod                       → メソッド指定
+/rpc-to-pr SomeMethod '{"foo":"bar"}'       → メソッド + ボディ
+/rpc-to-pr --pr 123 SomeMethod              → PR 番号を明示
 ```
 
 ## 注意事項
 
 - **トークン漏洩防止**: PR body にトークン実値が混入しないこと。`Authorization: <TOKEN>` で必ずマスク。レスポンス JSON にトークン相当のフィールド（access_token 等）が含まれる場合もマスクするか、ユーザーに確認する
-- レスポンスに個人情報（メールアドレス、氏名、ID）が含まれる場合、PR の公開範囲を踏まえてユーザーに「このまま貼って良いか」確認する
+- **個人情報マスク**: レスポンスに id, name, email 等が含まれる場合、PR の公開範囲を踏まえてユーザーに「このまま貼るか / マスクするか」確認する。一部だけマスクすると半端なので、個人情報フィールドは一括でダミー化する方が安全
 - `gh pr edit` は body 全置換なので、必ず `gh pr view --json body` で取得した既存 body の末尾に追記する形にすること
 - 既に同じセクションが末尾にある場合（再実行など）は連番化（`(2)`, `(3)` ...）して残す
 - PR が draft かどうかに関係なく動作する
+- プロジェクト固有のアクセス方法（host 非公開 / docker exec / 認証バイパス等）は memory やプロジェクトの CLAUDE.md を参照

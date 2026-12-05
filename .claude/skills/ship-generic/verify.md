@@ -72,11 +72,12 @@ bash "$SHIP/scripts/check_tokens.sh" <TOKEN_VAR> [<TOKEN_VAR>...]
     --header "Authorization: ${<TOKEN_VAR>}" \
     --data '<REQUEST_BODY>' \
     -o "<作業用ディレクトリ>/ship-resp.json" -w 'http_code=%{http_code}\n' )
-jq . "<作業用ディレクトリ>/ship-resp.json"
-# トークン・API キーなどの認証情報を返す API（トークンの発行・ログインなど）では、上の行の代わりに、伏せてから表示する:
-# jq '(.access_token, .refresh_token) |= "<REDACTED>"' "<作業用ディレクトリ>/ship-resp.json"
+# 表示するときは、認証情報らしい名前の項目を、深い階層まで伏せてから出す
+jq 'walk(if type == "object" then with_entries(if (.key | test("token|secret|password|passwd|api_?key|authorization|credential|session|cookie|signature"; "i")) then .value = "<REDACTED>" else . end) else . end)' \
+  "<作業用ディレクトリ>/ship-resp.json"
 ```
 
+- **レスポンスを `jq .` でそのまま表示しない**。上の伏せ方は項目の名前で判断するので、名前から分からない認証情報（値だけが返る、独自の名前を使っている、など）は漏れる。トークンの発行・ログインのように認証情報を返す API では、表示の前に API 定義でレスポンスの項目を確かめ、表示する項目を `jq '{id, status}'` のように安全と分かっているものに絞る。構造が分からないレスポンスは表示せず、`jq 'paths | join(".")'` で項目の名前だけを見てから決める。
 - **`curl | jq` の 1 本のパイプにしない**。curl の失敗（接続拒否・タイムアウト）が jq の終了コードに隠れるため、上記のように curl の exit code と `http_code` を確認してから jq で整形する。timeout（`--connect-timeout` / `--max-time`）は必須 — 依存サービスが応答を返さないとき、パイプライン全体がハングするのを防ぐ。
 - `source` は stdout ごと破棄し（`>/dev/null 2>&1`）、失敗しても続行する（`|| true`。トークンが env に export 済みならファイルは無くてよい）。破棄はトークンファイル内の echo がトークンを含んでいても出力に混ざらないようにするため。
 - ポートは、起動ログか `docker compose ps` のポートマッピングから確定する。取れなければ compose / README / サーバのエントリポイントから推定する。

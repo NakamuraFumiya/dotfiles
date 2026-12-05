@@ -32,13 +32,15 @@ cat package.json | grep '"dev"'
 **照合**（候補ごとに必ず行う。設定値や既定の 3000 を候補にしたときも省かない）:
 
 ```bash
-PID=$(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | head -1)
-[ -n "$PID" ] && lsof -a -p "$PID" -d cwd -Fn | sed -n 's/^n//p'
+# 同じポートに IPv4 と IPv6 で別々のプロセスが待ち受けていることがあるので、全部の cwd を出す
+for PID in $(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | sort -u); do
+  lsof -a -p "$PID" -d cwd -Fn | sed -n 's/^n//p'
+done
 ```
 
-- 出たパスが確かめたい worktree（その配下を含む）なら、`http://localhost:<PORT>` を使う
+- 出たパスが**すべて**確かめたい worktree（その配下を含む）なら、`http://localhost:<PORT>` を使う。1 つでも別の場所が混ざるなら、`localhost` がどちらに繋がるか決まらないので、そのポートを使わない
 - 待ち受けているプロセスが無い、またはパスが別の場所なら、そのポートを使わない。確かめたい worktree で dev server を別のポートで起動し、起動したポートで同じ照合をしてから使う
-- 起動できない、または照合できない（コンテナの中で動いていて cwd が取れない、など）ときは、接続せずにユーザーに確認する
+- 起動できない、または照合できない（コンテナの中で動いていて cwd が取れない、など）ときは、接続しない。単体で頼まれたときはユーザーに確認する。ship-generic の動作確認から呼ばれたときは、確認のために止めず、「動作確認できなかった（dev server が対象の worktree のものか照合できない）」を PR の TODO と完了報告に残して先へ進む（ship-generic は実装方針の承認のあとで人を待たせない）
 
 ---
 

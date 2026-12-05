@@ -18,12 +18,13 @@ if [ -z "$BASE" ]; then
   BASE=$(gh pr view --json baseRefName -q .baseRefName 2>/dev/null || true)
   BASE=${BASE:-${SHIP_BASE:-}}
 fi
+# 手元の origin/HEAD は clone した時点の値のままなので、先にリモートへ既定ブランチを聞く
+if [ -z "$BASE" ]; then
+  BASE=$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
+fi
 if [ -z "$BASE" ]; then
   BASE=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
   BASE=${BASE#origin/}
-fi
-if [ -z "$BASE" ]; then
-  BASE=$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
   BASE=${BASE:-main}
 fi
 

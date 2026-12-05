@@ -37,18 +37,21 @@ if [ -e "$WT" ]; then
   exit 0
 fi
 
-# 起点は SHIP_BASE、無ければリモートの既定ブランチ（main とは限らない）、それも分からなければ main
+# 起点は SHIP_BASE、無ければリモートの既定ブランチ（main とは限らない）、それも分からなければ main。
+# 手元の origin/HEAD は clone した時点の値のままなので（リモートが既定ブランチを変えても追従しない）、
+# 先にリモートへ聞き、聞けないときだけ手元の値を使う
 BASE=${SHIP_BASE:-}
+if [ -z "$BASE" ]; then
+  BASE=$(git -C "$MAIN" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
+fi
 if [ -z "$BASE" ]; then
   BASE=$(git -C "$MAIN" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
   BASE=${BASE#origin/}
-fi
-if [ -z "$BASE" ]; then
-  # origin/HEAD が未設定のクローン（git init + remote add など）では、リモートに既定ブランチを聞く
-  BASE=$(git -C "$MAIN" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
   BASE=${BASE:-main}
 fi
-git -C "$MAIN" fetch -q origin "$BASE"
+# 取得先を明示する。--single-branch の clone では、既定の refspec に無いブランチを fetch しても
+# origin/$BASE が作られず、下の worktree add が参照できない
+git -C "$MAIN" fetch -q origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
 
 if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BR"; then
   # ローカルブランチ既存 → checkout のみ（-b を付けると衝突する）

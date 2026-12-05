@@ -21,6 +21,8 @@ lsof -i -P | grep LISTEN | grep node
 # 1'. そのポートのプロセスが、確かめたい worktree で動いているかを確かめる
 #     （別の worktree の dev server が同じポートで動いていると、別のブランチを確認することになる）
 lsof -a -p "$(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | head -1)" -d cwd -Fn | sed -n 's/^n//p'
+#     出たパスが確かめたい worktree と一致しないときは、そのポートを使わない。
+#     確かめたい worktree で dev server を別のポートで起動するか、起動できなければ「確認できない」と報告する
 
 # 2. .env.local / .env の PORT= を確認
 grep -E '^PORT=' .env.local .env 2>/dev/null
@@ -177,10 +179,12 @@ rm -f "$REC" && rmdir "$RECDIR"
 ffmpeg -n -v error -i <出力先>/raw/<録画>.webm \
   -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
   -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart \
-  <出力先>/03-open-settings-dialog.mp4
+  <出力先>/03-open-settings-dialog.mp4 \
+  && echo "converted" || echo "変換に失敗（同じ名前の出力が既にある場合を含む）。以降の手順に進まない"
 ```
 
    - `-n` は、同じ名前の出力があれば上書きせずに失敗させる（報告済み・貼付済みの動画を消さない）。撮り直すときは、別の名前で出すか、古いファイルを自分で消してから実行する。
+   - 変換に失敗したら、手順 4・5 に進まない。失敗したのに同じパスを確かめると、前に撮った古い動画を、新しい録画の証拠として確認・添付することになる。
    - `scale=trunc(iw/2)*2:trunc(ih/2)*2` は、幅・高さを偶数にそろえる（`yuv420p` は奇数だと変換に失敗する）。
    - 冒頭の読み込み中の白い画面が長いときは、`-ss <秒>` を `-i` の前に足して切る。
    - ffmpeg が無ければ webm のまま使う。その場合、手順 4 の確認はできないので、中身を確かめていないことを報告に書く。
@@ -190,9 +194,11 @@ ffmpeg -n -v error -i <出力先>/raw/<録画>.webm \
    動画は会話の中で再生できないので、コマを並べた画像を作って Read ツールで開く。1 枚に入るのは 6 秒分で、動画の長さに応じて `sheet-01.png`、`sheet-02.png`… と続くので、最後の 1 枚まで開く。見せたい状態が写っていなければ撮り直す。中身を見ずに「撮れた」と報告しない。
 
 ```bash
-SHEETS=$(mktemp -d <出力先>/raw/sheets.XXXXXX)   # 確認のたびに別のディレクトリへ出し、前の画像を上書きしない
-ffmpeg -n -v error -i <出力先>/03-open-settings-dialog.mp4 \
-  -vf "fps=2,scale=320:-1,tile=4x3" "$SHEETS/sheet-%02d.png"
+# 確認のたびに別のディレクトリへ出し、前の画像を上書きしない。
+# ディレクトリを作れなかったときは ffmpeg を実行しない（SHEETS が空だと、ルート直下へ書こうとする）
+SHEETS=$(mktemp -d <出力先>/raw/sheets.XXXXXX) \
+  && ffmpeg -n -v error -i <出力先>/03-open-settings-dialog.mp4 \
+       -vf "fps=2,scale=320:-1,tile=4x3" "$SHEETS/sheet-%02d.png"
 ```
 
 5. **PR に貼る、またはパスを報告する**

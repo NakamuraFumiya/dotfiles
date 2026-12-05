@@ -69,7 +69,9 @@ cmd_start() {
   # 接続は受けるが応答を返さない状態でも待ちが伸びないよう、1 回の確認にも上限を付け、全体は経過時間で打ち切る
   local deadline=$((SECONDS + READY_TIMEOUT_SEC))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    if [ "$(curl -s --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/index.json" || true)" = "200" ]; then
+    # 状態コードだけで判断しない。200 のヘッダが届いても、本文が時間内に終わらなければ curl は失敗で終わる
+    local code
+    if code=$(curl -s --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/index.json") && [ "$code" = "200" ]; then
       # 起動待ちの間に他プロセスがそのポートを取っていないか、ここで確定させる
       if [ "$(port_cwd "$port" || true)" != "$wt" ]; then
         echo "refuse: :$port を握っているのは $wt ではない（$(port_cwd "$port" || echo 不明)）" >&2

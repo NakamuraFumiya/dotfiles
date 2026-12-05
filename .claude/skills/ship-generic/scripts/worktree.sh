@@ -38,8 +38,16 @@ if [ -e "$WT" ]; then
 fi
 
 # 起点は SHIP_BASE、無ければリモートの既定ブランチ（main とは限らない）、それも分からなければ main
-BASE=${SHIP_BASE:-$(git -C "$MAIN" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')}
-BASE=${BASE:-main}
+BASE=${SHIP_BASE:-}
+if [ -z "$BASE" ]; then
+  BASE=$(git -C "$MAIN" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  BASE=${BASE#origin/}
+fi
+if [ -z "$BASE" ]; then
+  # origin/HEAD が未設定のクローン（git init + remote add など）では、リモートに既定ブランチを聞く
+  BASE=$(git -C "$MAIN" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
+  BASE=${BASE:-main}
+fi
 git -C "$MAIN" fetch -q origin "$BASE"
 
 if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BR"; then

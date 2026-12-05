@@ -69,8 +69,8 @@ description: Use when チケット ID（例 PROJ-123）を渡して実装から 
 WT=$(bash "$SHIP/scripts/worktree.sh" <TICKET> <branch-summary>)
 ```
 
-- スクリプトは冪等：既存 worktree があれば再利用、ブランチ既存なら checkout のみ、新規ならリモートの既定ブランチ起点で作成し、worktree のパスを stdout に返す。既定ブランチ以外を起点にするときは `SHIP_BASE=<ブランチ>` を付ける。
-- このスキルと `verify.md` / `review-reply.md` は既定ブランチを `main` と書いている。既定ブランチが別の名前のリポジトリでは、`main` をその名前に読み替える（`coderabbit review --base`、`git fetch origin main` など）。
+- スクリプトは冪等：既存 worktree があれば再利用、ブランチ既存なら checkout のみ、新規ならリモートの既定ブランチ起点で作成し、worktree のパスを stdout に返す。既定ブランチ以外を起点にするときは、`export SHIP_BASE=<ブランチ>` してから実行する（`base_drift.sh` も同じ変数を読む）。
+- **起点にしたブランチ（base）を、以降の全ステップで使う。** このスキルと `verify.md` / `review-reply.md` は base を `main` と書いている。base が別の名前のとき（既定ブランチが `master`、`SHIP_BASE` を指定した、など）は、`main` をその名前に置き換えて実行する：ステップ 7 の `coderabbit review --base <base>`、`verify.md` の main との比較（`origin/<base>`）、`gh pr create --base <base>`。
 - worktree 置き場は `{repo}-worktrees/{チケット ID}`、ブランチ名は `{チケット ID}/{タイトル要約}`（例: `PROJ-123/add-settings-page`）。summary は英語ケバブケースで渡す。
 - すでに対象チケットの worktree／ブランチにいる場合はそれを使い、新規作成しない。
 - **以降の全ステップ（実装・CI・commit・push・`gh pr`）は必ずこの worktree（`$WT`）内で実行する**（`cd "$WT"` または `git -C "$WT"`）。カレント repo 本体では作業しない。
@@ -191,7 +191,7 @@ for f in "$WT"/.claude/rules/*.md; do echo "== $f"; sed -n '/^paths:/,/^---$/p' 
 commit 済みの差分を CodeRabbit CLI でレビューし、draft PR に付く CI 側レビューの指摘を先回りして潰す。CLI レビューのレート制限枠は CI（PR レビュー）とは別カウントなので、CI が rate limit 中でも実行できる。
 
 ```bash
-cd "$WT" && coderabbit review --agent --committed --base main
+cd "$WT" && coderabbit review --agent --committed --base main   # base が main でなければ、その名前にする
 ```
 
 - **1 回目**: 指摘のうち妥当なものを実装に反映する。修正したら CI 一式（ステップ 6 と同じ）を再実行し、追加 commit する。対応不要と判断した指摘は完了報告に理由を記す。

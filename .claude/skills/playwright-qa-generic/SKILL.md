@@ -131,10 +131,11 @@ Figma URL またはノード ID が与えられた場合。チケットに Figma
 
 2. **録画スクリプトを、対象リポジトリの直下に置いて実行する**
 
-   リポジトリの `node_modules` の `playwright` を使うので、置き場所はリポジトリ（worktree）の直下にする。先に `node -e "require.resolve('playwright')"` で入っていることを確かめる。入っていなければ、リポジトリに依存を足さず、動画は撮らずにスクリーンショット（操作の前後の 2 枚）で残し、動画を撮れなかったことを報告に書く。スクリプトのファイル名は、既存のファイルと重ならない名前にする（下の例は実行中のシェルの番号を付けている）。出力先は作業用のディレクトリ（ship-generic から呼ばれたときは `evidence/`）。録画は headless のままで撮れる。
+   リポジトリの `node_modules` の `playwright` を使うので、置き場所はリポジトリ（worktree）の直下にする。先に `node -e "require.resolve('playwright')"` で入っていることを確かめる。入っていなければ、リポジトリに依存を足さず、動画は撮らずにスクリーンショット（操作の前後の 2 枚）で残し、動画を撮れなかったことを報告に書く。スクリプトは、`mktemp -d` で worktree の直下に作った専用のディレクトリに置く（既存のファイルを上書き・削除しないため）。出力先は作業用のディレクトリ（ship-generic から呼ばれたときは `evidence/`）。録画は headless のままで撮れる。
 
 ```bash
-REC=./pw-record.$$.mjs
+RECDIR=$(mktemp -d ./pw-record.XXXXXX)
+REC=$RECDIR/record.mjs
 cat > "$REC" << 'EOF'
 import { chromium } from 'playwright'
 
@@ -161,7 +162,7 @@ await browser.close()
 EOF
 
 node "$REC" <出力先のディレクトリ>/raw <URL>
-rm -f "$REC"
+rm -f "$REC" && rmdir "$RECDIR"
 ```
 
    - SP の画面は `viewport` と `recordVideo.size` を SP の幅（375x812 など）にそろえる。
@@ -189,8 +190,9 @@ ffmpeg -n -v error -i <出力先>/raw/<録画>.webm \
    動画は会話の中で再生できないので、コマを並べた画像を作って Read ツールで開く。1 枚に入るのは 6 秒分で、動画の長さに応じて `sheet-01.png`、`sheet-02.png`… と続くので、最後の 1 枚まで開く。見せたい状態が写っていなければ撮り直す。中身を見ずに「撮れた」と報告しない。
 
 ```bash
-ffmpeg -y -v error -i <出力先>/03-open-settings-dialog.mp4 \
-  -vf "fps=2,scale=320:-1,tile=4x3" <出力先>/raw/sheet-%02d.png
+SHEETS=$(mktemp -d <出力先>/raw/sheets.XXXXXX)   # 確認のたびに別のディレクトリへ出し、前の画像を上書きしない
+ffmpeg -n -v error -i <出力先>/03-open-settings-dialog.mp4 \
+  -vf "fps=2,scale=320:-1,tile=4x3" "$SHEETS/sheet-%02d.png"
 ```
 
 5. **PR に貼る、またはパスを報告する**

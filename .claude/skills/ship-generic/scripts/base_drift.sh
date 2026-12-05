@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ブランチの base が分岐後に進んでいないか、進んだぶんが自分の変更と同じファイルに触れていないかを調べる。
 # usage: base_drift.sh <worktree> [base-branch]
-#   base-branch 省略時は PR の base（gh で取得）、取れなければ main
+#   base-branch 省略時は PR の base（gh で取得）、取れなければ SHIP_BASE、リモートの既定ブランチ、main の順
 #
 # exit 0 = base は進んでいない / 3 = 進んだが変更ファイルの重なり無し / 4 = 重なりあり（着手前に要判断）
 # 4 は「同じ画面・同じファイルを base 側でも直している」状態で、そのまま実装を積むと
@@ -16,6 +16,14 @@ BRANCH=$(git rev-parse --abbrev-ref HEAD)
 
 if [ -z "$BASE" ]; then
   BASE=$(gh pr view --json baseRefName -q .baseRefName 2>/dev/null || true)
+  BASE=${BASE:-${SHIP_BASE:-}}
+fi
+if [ -z "$BASE" ]; then
+  BASE=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+  BASE=${BASE#origin/}
+fi
+if [ -z "$BASE" ]; then
+  BASE=$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)[[:space:]]HEAD$#\1#p' | head -1 || true)
   BASE=${BASE:-main}
 fi
 

@@ -39,16 +39,11 @@ if [ -n "$STATUS" ]; then
 fi
 
 MAIN=$(git -C "$WT" worktree list --porcelain | awk '/^worktree /{print $2; exit}')
-# --force なしの remove が失敗するのは、gitignore 済みファイル（node_modules 等）が残るときと、
-# 上の status 確認のあとに作業ファイルが増えたとき。後者を --force で消さないよう、直前に取り直す
-if ! git -C "$MAIN" worktree remove "$WT" 2>/dev/null; then
-  STATUS=$(git -C "$WT" status --porcelain)
-  if [ -n "$STATUS" ]; then
-    echo "refuse: 確認のあとに未コミットの変更が増えた:" >&2
-    echo "$STATUS" >&2
-    exit 1
-  fi
-  git -C "$MAIN" worktree remove --force "$WT"
-fi
+# --force は使わない。gitignore 済みファイル（node_modules 等）だけが残る worktree は --force なしで消せる。
+# それでも失敗するのは、上の確認のあとに作業ファイルが増えた・ロックされているなど、消してはいけないとき
+git -C "$MAIN" worktree remove "$WT" || {
+  echo "refuse: worktree を削除できなかったので残す: $WT" >&2
+  exit 1
+}
 
 echo "removed: $WT"

@@ -72,12 +72,11 @@ bash "$SHIP/scripts/check_tokens.sh" <TOKEN_VAR> [<TOKEN_VAR>...]
     --header "Authorization: ${<TOKEN_VAR>}" \
     --data '<REQUEST_BODY>' \
     -o "<作業用ディレクトリ>/ship-resp.json" -w 'http_code=%{http_code}\n' )
-# 表示するときは、認証情報らしい名前の項目を、深い階層まで伏せてから出す
-jq 'walk(if type == "object" then with_entries(if (.key | test("token|secret|password|passwd|api_?key|authorization|credential|session|cookie|signature"; "i")) then .value = "<REDACTED>" else . end) else . end)' \
-  "<作業用ディレクトリ>/ship-resp.json"
+# 表示するのは、API 定義で安全と確かめた項目だけにする（項目は API ごとに書き換える）
+jq '{id, status}' "<作業用ディレクトリ>/ship-resp.json"
 ```
 
-- **レスポンスを `jq .` でそのまま表示しない**。上の伏せ方は項目の名前で判断するので、名前から分からない認証情報（値だけが返る、独自の名前を使っている、など）は漏れる。トークンの発行・ログインのように認証情報を返す API では、表示の前に API 定義でレスポンスの項目を確かめ、表示する項目を `jq '{id, status}'` のように安全と分かっているものに絞る。構造が分からないレスポンスは表示せず、`jq 'paths | join(".")'` で項目の名前だけを見てから決める。
+- **レスポンスを `jq .` でそのまま表示しない**。レスポンスには、トークン・API キー・セッションの値・署名付き URL の署名など、表示した時点で漏れる値が含まれうる。会話の出力に一度出た値は取り消せない。表示の前に API 定義でレスポンスの型を確かめ、安全と確かめた項目だけを `jq` で選んで表示する。全文を証跡として PR に貼るときも、同じ確認を済ませてから、認証情報の項目を `<REDACTED>` に、署名付き URL のクエリ以降を `?<SIGNED>` に置き換えたものを表示・貼付する。型が分からないレスポンスは、値も項目名も表示せず、HTTP の状態コードと `jq 'type'`・`jq 'length'` だけを見て、API 定義を確かめてから決める。
 - **`curl | jq` の 1 本のパイプにしない**。curl の失敗（接続拒否・タイムアウト）が jq の終了コードに隠れるため、上記のように curl の exit code と `http_code` を確認してから jq で整形する。timeout（`--connect-timeout` / `--max-time`）は必須 — 依存サービスが応答を返さないとき、パイプライン全体がハングするのを防ぐ。
 - `source` は stdout ごと破棄し（`>/dev/null 2>&1`）、失敗しても続行する（`|| true`。トークンが env に export 済みならファイルは無くてよい）。破棄はトークンファイル内の echo がトークンを含んでいても出力に混ざらないようにするため。
 - ポートは、起動ログか `docker compose ps` のポートマッピングから確定する。取れなければ compose / README / サーバのエントリポイントから推定する。

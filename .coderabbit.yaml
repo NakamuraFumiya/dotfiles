@@ -1,4 +1,0 @@
-# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-reviews:
-  # 指摘のスレッドがすべて解決し、Pre-merge checks にエラーが無くなったら approve する
-  request_changes_workflow: true

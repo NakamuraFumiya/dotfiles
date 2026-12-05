@@ -37,18 +37,21 @@ if [ -e "$WT" ]; then
   exit 0
 fi
 
-git -C "$MAIN" fetch -q origin main
+# 起点は SHIP_BASE、無ければリモートの既定ブランチ（main とは限らない）、それも分からなければ main
+BASE=${SHIP_BASE:-$(git -C "$MAIN" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')}
+BASE=${BASE:-main}
+git -C "$MAIN" fetch -q origin "$BASE"
 
 if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BR"; then
   # ローカルブランチ既存 → checkout のみ（-b を付けると衝突する）
   git -C "$MAIN" worktree add "$WT" "$BR" >&2
 elif git -C "$MAIN" ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
   # リモートにだけ存在（別マシン・worktree 削除後の再実行）→ その履歴から復元する。
-  # origin/main 起点で作り直すと別履歴になり push が拒否されるため
+  # 既定ブランチ起点で作り直すと別履歴になり push が拒否されるため
   git -C "$MAIN" fetch -q origin "$BR"
   git -C "$MAIN" worktree add --track -b "$BR" "$WT" "origin/$BR" >&2
 else
-  git -C "$MAIN" worktree add -b "$BR" "$WT" origin/main >&2
+  git -C "$MAIN" worktree add -b "$BR" "$WT" "origin/$BASE" >&2
 fi
 
 echo "$WT"

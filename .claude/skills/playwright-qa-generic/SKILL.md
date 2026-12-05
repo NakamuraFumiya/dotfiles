@@ -18,6 +18,10 @@ Playwright MCP を使ってUIのブラウザ動作確認・スクリーンショ
 # 1. Next.js / Vite 等のプロセスのポートを検出
 lsof -i -P | grep LISTEN | grep node
 
+# 1'. そのポートのプロセスが、確かめたい worktree で動いているかを確かめる
+#     （別の worktree の dev server が同じポートで動いていると、別のブランチを確認することになる）
+lsof -a -p "$(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | head -1)" -d cwd -Fn | sed -n 's/^n//p'
+
 # 2. .env.local / .env の PORT= を確認
 grep -E '^PORT=' .env.local .env 2>/dev/null
 
@@ -106,6 +110,7 @@ Figma URL またはノード ID が与えられた場合。チケットに Figma
 3. **差異を列挙し、直してから撮り直す**
    - 色・余白・フォントサイズ・レイアウト・文言の差異を 1 つずつ具体的に書く
    - 実装側を Figma に合わせて直し、再撮影して差異が消えたことを確かめる
+   - PR があるときは、直した内容を commit・push してから、直したあとの画像を PR に貼る（push 前に貼ると、PR のコードに無い見た目が証拠として載る）
    - 直さずに残してよいのは、デザインの側に疑問がある差異（仮置きの注記がある、仕様と食い違う）と、下の「直す範囲」の外にある差異。どちらも PR 本文の確認事項に書く
    - **直す範囲**: チケットが扱う画面のうち、Figma にフレームがあるものだけを直す。フレームは、その画面幅での見た目として扱う。次の 3 つは、差異を見つけても直さない（すでに使われている画面を、誰も頼んでいない形に変えてしまうため）
      - フレームに無い画面幅での動き（伸び縮み・折り返し・スクロール）。フレームの位置や幅を固定値として写し、横スクロールなどの新しい動きを足さない
@@ -126,10 +131,11 @@ Figma URL またはノード ID が与えられた場合。チケットに Figma
 
 2. **録画スクリプトを、対象リポジトリの直下に置いて実行する**
 
-   リポジトリの `node_modules` の `playwright` を使うので、置き場所はリポジトリ（worktree）の直下にする。出力先は作業用のディレクトリ（ship-generic から呼ばれたときは `evidence/`）。録画は headless のままで撮れる。
+   リポジトリの `node_modules` の `playwright` を使うので、置き場所はリポジトリ（worktree）の直下にする。先に `node -e "require.resolve('playwright')"` で入っていることを確かめる。入っていなければ、リポジトリに依存を足さず、動画は撮らずにスクリーンショット（操作の前後の 2 枚）で残し、動画を撮れなかったことを報告に書く。スクリプトのファイル名は、既存のファイルと重ならない名前にする（下の例は実行中のシェルの番号を付けている）。出力先は作業用のディレクトリ（ship-generic から呼ばれたときは `evidence/`）。録画は headless のままで撮れる。
 
 ```bash
-cat > ./pw-record.mjs << 'EOF'
+REC=./pw-record.$$.mjs
+cat > "$REC" << 'EOF'
 import { chromium } from 'playwright'
 
 const [, , outDir, url] = process.argv
@@ -154,8 +160,8 @@ await context.close()
 await browser.close()
 EOF
 
-node ./pw-record.mjs <出力先のディレクトリ>/raw <URL>
-rm -f ./pw-record.mjs
+node "$REC" <出力先のディレクトリ>/raw <URL>
+rm -f "$REC"
 ```
 
    - SP の画面は `viewport` と `recordVideo.size` を SP の幅（375x812 など）にそろえる。
@@ -167,12 +173,13 @@ rm -f ./pw-record.mjs
    Playwright の録画は webm（VP8）。GitHub は webm も受け付けるが、古い Safari でも再生できるように H.264 の mp4 にする。
 
 ```bash
-ffmpeg -y -v error -i <出力先>/raw/<録画>.webm \
+ffmpeg -n -v error -i <出力先>/raw/<録画>.webm \
   -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
   -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart \
   <出力先>/03-open-settings-dialog.mp4
 ```
 
+   - `-n` は、同じ名前の出力があれば上書きせずに失敗させる（報告済み・貼付済みの動画を消さない）。撮り直すときは、別の名前で出すか、古いファイルを自分で消してから実行する。
    - `scale=trunc(iw/2)*2:trunc(ih/2)*2` は、幅・高さを偶数にそろえる（`yuv420p` は奇数だと変換に失敗する）。
    - 冒頭の読み込み中の白い画面が長いときは、`-ss <秒>` を `-i` の前に足して切る。
    - ffmpeg が無ければ webm のまま使う。その場合、手順 4 の確認はできないので、中身を確かめていないことを報告に書く。

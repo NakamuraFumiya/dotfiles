@@ -66,9 +66,10 @@ cmd_start() {
   # --ci: ポート衝突時に対話プロンプトへ落ちず失敗させる（別ポートへ黙って逃げると計測先がずれる）
   (cd "$wt" && exec nohup yarn storybook --port "$port" --ci >"$log" 2>&1) >/dev/null 2>&1 &
 
-  local waited=0
-  while [ "$waited" -lt "$READY_TIMEOUT_SEC" ]; do
-    if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/index.json" || true)" = "200" ]; then
+  # 接続は受けるが応答を返さない状態でも待ちが伸びないよう、1 回の確認にも上限を付け、全体は経過時間で打ち切る
+  local deadline=$((SECONDS + READY_TIMEOUT_SEC))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if [ "$(curl -s --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/index.json" || true)" = "200" ]; then
       # 起動待ちの間に他プロセスがそのポートを取っていないか、ここで確定させる
       if [ "$(port_cwd "$port" || true)" != "$wt" ]; then
         echo "refuse: :$port を握っているのは $wt ではない（$(port_cwd "$port" || echo 不明)）" >&2
@@ -79,7 +80,6 @@ cmd_start() {
       exit 0
     fi
     sleep 3
-    waited=$((waited + 3))
   done
 
   echo "refuse: ${READY_TIMEOUT_SEC}s 以内に :$port が応答しなかった（ログ: $log）" >&2

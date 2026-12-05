@@ -69,7 +69,8 @@ description: Use when チケット ID（例 PROJ-123）を渡して実装から 
 WT=$(bash "$SHIP/scripts/worktree.sh" <TICKET> <branch-summary>)
 ```
 
-- スクリプトは冪等：既存 worktree があれば再利用、ブランチ既存なら checkout のみ、新規なら `origin/main` 起点で作成し、worktree のパスを stdout に返す。
+- スクリプトは冪等：既存 worktree があれば再利用、ブランチ既存なら checkout のみ、新規ならリモートの既定ブランチ起点で作成し、worktree のパスを stdout に返す。既定ブランチ以外を起点にするときは `SHIP_BASE=<ブランチ>` を付ける。
+- このスキルと `verify.md` / `review-reply.md` は既定ブランチを `main` と書いている。既定ブランチが別の名前のリポジトリでは、`main` をその名前に読み替える（`coderabbit review --base`、`git fetch origin main` など）。
 - worktree 置き場は `{repo}-worktrees/{チケット ID}`、ブランチ名は `{チケット ID}/{タイトル要約}`（例: `PROJ-123/add-settings-page`）。summary は英語ケバブケースで渡す。
 - すでに対象チケットの worktree／ブランチにいる場合はそれを使い、新規作成しない。
 - **以降の全ステップ（実装・CI・commit・push・`gh pr`）は必ずこの worktree（`$WT`）内で実行する**（`cd "$WT"` または `git -C "$WT"`）。カレント repo 本体では作業しない。

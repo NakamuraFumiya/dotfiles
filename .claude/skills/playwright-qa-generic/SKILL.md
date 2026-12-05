@@ -12,28 +12,33 @@ Playwright MCP を使ってUIのブラウザ動作確認・スクリーンショ
 
 ## 1. dev server URL の特定
 
-以下の優先順位で動作中の dev server URL を特定する。
+ポートの候補を挙げ、**どの候補でも、接続する前に「そのポートで待ち受けているプロセスが、確かめたい worktree で動いているか」を照合する**。別の worktree の dev server が同じポートで動いていると、接続は成功するので、気づかずに別のブランチを確認することになる。
+
+**候補の挙げ方**（上から順に）:
 
 ```bash
 # 1. Next.js / Vite 等のプロセスのポートを検出
 lsof -i -P | grep LISTEN | grep node
-
-# 1'. そのポートのプロセスが、確かめたい worktree で動いているかを確かめる
-#     （別の worktree の dev server が同じポートで動いていると、別のブランチを確認することになる）
-lsof -a -p "$(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | head -1)" -d cwd -Fn | sed -n 's/^n//p'
-#     出たパスが確かめたい worktree と一致しないときは、そのポートを使わない。
-#     確かめたい worktree で dev server を別のポートで起動するか、起動できなければ「確認できない」と報告する
 
 # 2. .env.local / .env の PORT= を確認
 grep -E '^PORT=' .env.local .env 2>/dev/null
 
 # 3. package.json の dev スクリプトに --port があるか確認
 cat package.json | grep '"dev"'
+
+# 4. どれにも無ければ、既定の 3000 を候補にする
 ```
 
-- 見つかったポートを使って `http://localhost:<PORT>` にアクセス
-- 見つからなければデフォルト `http://localhost:3000` を試みる
-- 接続できなければユーザーに確認する
+**照合**（候補ごとに必ず行う。設定値や既定の 3000 を候補にしたときも省かない）:
+
+```bash
+PID=$(lsof -nP -iTCP:<PORT> -sTCP:LISTEN -t | head -1)
+[ -n "$PID" ] && lsof -a -p "$PID" -d cwd -Fn | sed -n 's/^n//p'
+```
+
+- 出たパスが確かめたい worktree（その配下を含む）なら、`http://localhost:<PORT>` を使う
+- 待ち受けているプロセスが無い、またはパスが別の場所なら、そのポートを使わない。確かめたい worktree で dev server を別のポートで起動し、起動したポートで同じ照合をしてから使う
+- 起動できない、または照合できない（コンテナの中で動いていて cwd が取れない、など）ときは、接続せずにユーザーに確認する
 
 ---
 

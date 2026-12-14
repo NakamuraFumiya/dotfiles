@@ -13,17 +13,34 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 1. **必須 CI を待つ**: `gh pr checks <n> --required --watch`。fail したら修正して push（修正の試行は最大 2 回）。それでも通らなければ **draft のまま** TODO を完了報告に残して終了する（CI 未通過の PR を Open しない）。ステップ 6 で「⚠️ CI 未通過」を注記した PR も同様に Open せず人間に委ねる
 2. **`gh pr ready <n>` で draft を外す**（これで CodeRabbit のレビューと Pre-merge checks が走り出す）
 3. **Copilot の分を先に片付ける**: Copilot のレビューが設定されているリポジトリでは、`gh pr ready` の数分後には Copilot のレビューが着く。CodeRabbit の完了を待たずに `gh pr view <n> --json reviews` と行コメントを取得し、Copilot の指摘があれば「コメントの取得」「各指摘への対応」の手順で対応・返信する。**Copilot は CodeRabbit と無関係に走るので、CodeRabbit の完了を関門にして待たない**
-4. **CodeRabbit のレビュー完了を待つ**: 間隔を置いてポーリングする（60 秒間隔・上限 15 分目安。待機手段が無い環境では数回に分けて確認し、粘らない）。始まらない・進まないときはコマンド投稿で急かさず、状況を報告して終了する。進行は次の順で判断する：
-   - **リポジトリがレビューの開始をラベルで制御している場合**（`.coderabbit.yaml` の `auto_review.labels` などでラベルを起点にし、`.github/workflows/` の workflow が必須 CI の結果を見てそのラベルを付け外ししている）は、**ラベルの遷移**で判断する。この構成では、ラベルが付くまで（draft の間も、Open 直後で必須 CI がまだ走っている間も）CodeRabbit のチェックは「ラベル設定によりスキップ」の結論のままになる。この結論はスキップの証拠にならない。必須 CI が全て pass しても開始のラベルが付かないときだけ、スキップとみなして上限まで待たずに打ち切り、Copilot 分の対応を完了させて報告する
+4. **CodeRabbit のレビュー完了を待つ**: 間隔を置いてポーリングする（60 秒間隔・15 分目安。待機手段が無い環境では数回に分けて確認する）。始まらない・進まないときは、まず CodeRabbit のレビュー回数の上限に当たっていないかを確かめる（下の「上限に当たったとき」）。上限が原因なら終了せず、戻るのを待ってやり直す。上限以外の理由で始まらないとき（必須 CI が通っていない、draft のまま、CodeRabbit の設定でレビューの対象外になっている等）は、コマンド投稿で急かさず、状況を報告して終了する。進行は次の順で判断する：
+   - **リポジトリがレビューの開始をラベルで制御している場合**（`.coderabbit.yaml` の `auto_review.labels` などでラベルを起点にし、`.github/workflows/` の workflow が必須 CI の結果を見てそのラベルを付け外ししている）は、**ラベルの遷移**で判断する。この構成では、ラベルが付くまで（draft の間も、Open 直後で必須 CI がまだ走っている間も）CodeRabbit のチェックは「ラベル設定によりスキップ」の結論のままになる。この結論はスキップの証拠にならない。必須 CI が全て pass しても開始のラベルが付かないときだけ、スキップとみなして 15 分待たずに打ち切り、Copilot 分の対応を完了させて報告する
    - **ラベルで判断できるのは、リポジトリ自身がラベルを付けている場合だけ**。判定の前に、ラベルを付け外しする workflow と `.coderabbit.yaml` の設定があるかを確かめる。無いリポジトリではラベルは一生付かないので、ラベル不在をスキップとみなさない。その場合は CodeRabbit のチェックの結論（`Review in progress` → `Review completed` など）で進行を判断する
-   - **ラベルも結論も動かないときは、CodeRabbit の投稿そのものを事実として使う**。ラベルを付け替える workflow が CodeRabbit のチェックの結論の文言を読んでいる場合、CodeRabbit 側の文言が変わるとラベルの遷移が止まる。ラベルが途中で止まったまま進まない、または見たことのない結論の文言が出ているときは、上限まで待たずに `gh api repos/<owner>/<repo>/pulls/<n>/reviews` と issue コメントで `coderabbitai[bot]` が **現在の head SHA** に対して walkthrough / レビューを投稿しているか確かめる。投稿があればレビュー完了とみなして 5 以降を続ける。無ければ中断せず、Copilot 分と本文の対応を完了させて終了する。どちらの場合も、完了報告に「**仕組みの変化の疑い**」として観測したラベル・結論の文言・head SHA を書き、直す候補（ラベルを付け外しする workflow、リポジトリのレビュー対応ルール、このファイル）を挙げる。ここで観測した文言を根拠にこのファイルの判定を書き換えない（人が仕組みを確かめてから直す）
+   - **上限に当たったときは、戻るのを待ってやり直す**。CodeRabbit の PR レビューには、1 時間あたり・人単位の回数の上限がある（直近 1 時間に受けたレビューの回数で数える）。同じ時間帯に複数の PR を出すと当たりやすい。当たったかどうかは次で見分ける：
+     - CodeRabbit の commit status（context `CodeRabbit`）の description が `Review rate limited` または `Usage spending policy blocked review`。state は `success` のままなので、state では見分けられない。確かめ方: `gh api repos/<owner>/<repo>/commits/<head SHA>/status --jq '.statuses[] | select(.context=="CodeRabbit") | .description'`
+     - PR 先頭の CodeRabbit の自動コメントに「Review limit reached … Next included review available in N minutes」が出ている
+     - 文言は変わりうる。レビューが始まらないまま、description が `Review in progress` でも `Review completed` でもない文言になっているときは、下の手順 1 の `@coderabbitai rate limit` で確かめる
+
+     レビューの開始をラベルで制御しているリポジトリでも、ラベルを付け替える workflow が上限の文言を知らなければ、上限中のラベルは開始のラベルのまま進まない。ラベルに上限が表れないことを、上限でない根拠にしない。
+
+     手順：
+     1. PR に `@coderabbitai rate limit` とコメントし、返信から残り時間を読む。上限中は「Your next review will be available in N minutes.」、戻っていれば「Reviews are available now.」が返る
+     2. 上限中なら、N 分に数分の余裕を足して待つ。上限中に `@coderabbitai review` を投げない（「Action not completed: Review rate limited」で弾かれるだけで、レビューは始まらない）
+     3. 戻ったら `@coderabbitai review` を **1 回だけ**コメントする。上限が戻っても、レビューは自動では始まらない
+     4. description が `Review in progress` になったこと（ラベルで制御しているリポジトリでは、ラベルがレビュー中のものに進んだこと）を確かめて、レビュー完了を待つポーリングに戻る。数分たっても進まなければ 1 からやり直す
+
+     待っている間に、Copilot の分と PR 本文の対応など、CodeRabbit に依存しない作業を済ませる。
+   - **上限でないのに、ラベルも結論も動かないときは、CodeRabbit の投稿そのものを事実として使う**。ラベルを付け替える workflow が CodeRabbit のチェックの結論の文言を読んでいる場合、CodeRabbit 側の文言が変わるとラベルの遷移が止まる。ラベルが途中で止まったまま進まない、または見たことのない結論の文言（上限の文言を除く）が出ているときは、`@coderabbitai rate limit` で上限でないことを確かめたうえで、15 分待たずに `gh api repos/<owner>/<repo>/pulls/<n>/reviews` と issue コメントで `coderabbitai[bot]` が **現在の head SHA** に対して walkthrough / レビューを投稿しているか確かめる。投稿があればレビュー完了とみなして 5 以降を続ける。無ければ中断せず、Copilot 分と本文の対応を完了させて終了する。どちらの場合も、完了報告に「**仕組みの変化の疑い**」として観測したラベル・結論の文言・head SHA を書き、直す候補（ラベルを付け外しする workflow、リポジトリのレビュー対応ルール、このファイル）を挙げる。ここで観測した文言を根拠にこのファイルの判定を書き換えない（人が仕組みを確かめてから直す）
 5. **CodeRabbit のコメント対応**（下の「コメントの取得」以降の手順）。修正があれば CI → push 1 回。push で再レビューが走るので、次のレビュー完了を待って 4〜5 を繰り返す
 6. **Pre-merge checks** を walkthrough コメントで確認する。FAIL があれば、そのチェックが本文に要求しているリポジトリルールを**読み直してから**解消する：
    - 本文だけで直る失敗 → push せず body を修正し（SKILL.md ステップ 8 の「PR body のメンテナンス」の手順で）、`gh pr checks <n> --required` で必須チェック成功を確認してから PR コメントで `@coderabbitai run pre-merge checks` を投稿する
    - コード起因の失敗 → コードを直して push（4〜5 の再レビューサイクルに戻る）
    - Ignore チェックボックスや `ignore` / `pause` / `configuration override` で回避しない
 7. **終了条件**: 次をすべて満たしたら完走。①**Copilot と CodeRabbit の両方**について、開いているスレッドが無い（対応済み・返信済み） ②Pre-merge checks が Passed（設定されていなければ対象外） ③auto approve が設定されているリポジトリでは `coderabbitai[bot]` の approve が付いている。auto approve の有無はリポジトリの CodeRabbit 設定（`.coderabbit.yaml` / 組織設定）から判断し、設定が無い・確認できない場合は ①② で終了して「auto approve は対象外か不明」と報告する。approve を自分から要求しない（`@coderabbitai approve` は使わない）
-8. **ループ上限**: push 起因の再レビューは 3 サイクルまで（PR レビュー枠は 1 時間あたりの人単位のローリング枠のため）。上限に達したら、閉じたスレッド / 開いているスレッドと理由 / レビュー判定 / Pre-merge checks の結果を分けて報告して終了する
+8. **ループの続け方**: 再レビューの回数で打ち切らず、7 の終了条件を満たすまで 4〜6 を繰り返す。上限に当たったら 4 の「上限に当たったとき」の手順で待ってやり直す。push は全指摘に対応してから 1 回にまとめる（「各指摘への対応」）。push のたびに再レビューが走って上限の回数を使い、上限に当たりやすくなるため。ただし次のときは止めて、閉じたスレッド / 開いているスレッドと理由 / レビュー判定 / Pre-merge checks の結果を分けて報告して終了する：
+   - 指摘に対応しない理由を返信したが、CodeRabbit が受け入れずスレッドが開いたまま（同じ論点で押し問答になる）。approve を得るために、妥当でないと判断した指摘に従わない
+   - 人の判断が要るもの（仕様の決定、人のコメントへの対応、権限が無い操作）が残り、それが無いと終了条件を満たせない
+   - 同じ指摘が、直しても繰り返し出る
 
 スレッドは自分で resolve しない（CodeRabbit が返答や次のレビューで自分で閉じる）。人間のコメントを見つけたら、この時点でループを打ち切らず既存ボット分の対応は続けてよいが、人間分は手を付けず完了報告で引き継ぐ。
 

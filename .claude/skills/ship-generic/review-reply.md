@@ -16,7 +16,7 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 4. **CodeRabbit のレビュー完了を待つ**: 間隔を置いてポーリングする（60 秒間隔・15 分目安。待機手段が無い環境では数回に分けて確認する）。始まらない・進まないときは、まず CodeRabbit のレビュー回数の上限に当たっていないかを確かめる（下の「上限に当たったとき」）。上限が原因なら終了せず、戻るのを待ってやり直す。上限以外の理由で始まらないとき（必須 CI が通っていない、draft のまま、CodeRabbit の設定でレビューの対象外になっている等）は、コマンド投稿で急かさず、状況を報告して終了する。進行は次の順で判断する：
    - **リポジトリがレビューの開始をラベルで制御している場合**（`.coderabbit.yaml` の `auto_review.labels` などでラベルを起点にし、`.github/workflows/` の workflow が必須 CI の結果を見てそのラベルを付け外ししている）は、**ラベルの遷移**で判断する。この構成では、ラベルが付くまで（draft の間も、Open 直後で必須 CI がまだ走っている間も）CodeRabbit のチェックは「ラベル設定によりスキップ」の結論のままになる。この結論はスキップの証拠にならない。必須 CI が全て pass しても開始のラベルが付かないときだけ、スキップとみなして 15 分待たずに打ち切り、Copilot 分の対応を完了させて報告する
    - **ラベルで判断できるのは、リポジトリ自身がラベルを付けている場合だけ**。判定の前に、ラベルを付け外しする workflow と `.coderabbit.yaml` の設定があるかを確かめる。無いリポジトリではラベルは一生付かないので、ラベル不在をスキップとみなさない。その場合は CodeRabbit のチェックの結論（`Review in progress` → `Review completed` など）で進行を判断する
-   - **上限に当たったときは、戻るのを待ってやり直す**。CodeRabbit の PR レビューには、1 時間あたり・人単位の回数の上限がある（直近 1 時間に受けたレビューの回数で数える）。同じ時間帯に複数の PR を出すと当たりやすい。当たったかどうかは次で見分ける：
+   - **上限に当たったときは、戻るのを待ってやり直す**。CodeRabbit の PR レビューには、人単位の回数の上限がある。枠の数え方と戻るまでの時間は決めつけず、`@coderabbitai rate limit` の返事で確かめる。同じ時間帯に複数の PR を出すと当たりやすい。当たったかどうかは次で見分ける：
      - CodeRabbit の commit status（context `CodeRabbit`）の description が `Review rate limited` または `Usage spending policy blocked review`。state は `success` のままなので、state では見分けられない。確かめ方: `gh api repos/<owner>/<repo>/commits/<head SHA>/status --jq '.statuses[] | select(.context=="CodeRabbit") | .description'`
      - PR 先頭の CodeRabbit の自動コメントに「Review limit reached … Next included review available in N minutes」が出ている
      - 文言は変わりうる。レビューが始まらないまま、description が `Review in progress` でも `Review completed` でもない文言になっているときは、下の手順 1 の `@coderabbitai rate limit` で確かめる
@@ -58,7 +58,7 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 **無人で実装・返信してよいのはボット（`Copilot` / `coderabbitai[bot]`）のコメントだけ。** 人間のレビューコメントを見つけた場合は、勝手に実装・返信せず完了報告で人間に引き継ぐ。ボットのコメントには返信して対応の証跡を残す（何も返さないと「未対応」に見える）：
 
 - **既に自分の返信が付いている行コメントはスキップする**（`in_reply_to_id` で返信を対応付けて確認）。再実行時に同じ指摘へ重複返信・重複修正しないための冪等化。
-- **妥当な指摘は実装に反映**する。commit は指摘ごとに分けてよい（返信のコミットリンク用）が、**push は全指摘への対応が終わってから 1 回にまとめる**。push のたびに CodeRabbit の再レビューが走って PR レビュー枠（1 時間あたりの人単位のローリング枠）を消費するため、指摘ごとに push しない。流れは **全指摘に対応 → CI（SKILL.md ステップ 6 と同じ一式）→ push 1 回 → まとめて返信**。返信に貼るコミットリンクは **push 済み**のハッシュで（push 前に返信するとリンク切れの返信になる）：
+- **妥当な指摘は実装に反映**する。commit は指摘ごとに分けてよい（返信のコミットリンク用）が、**push は全指摘への対応が終わってから 1 回にまとめる**。push のたびに CodeRabbit の再レビューが走って PR レビュー枠（人単位の回数の枠）を消費するため、指摘ごとに push しない。流れは **全指摘に対応 → CI（SKILL.md ステップ 6 と同じ一式）→ push 1 回 → まとめて返信**。返信に貼るコミットリンクは **push 済み**のハッシュで（push 前に返信するとリンク切れの返信になる）：
   - 返信フォーマット: `ご指摘ありがとうございます。[<shorthash>](https://github.com/{owner}/{repo}/commit/<shorthash>) で対応しました。`
   - push したら、返信の前に PR body を最新の差分に合わせて更新する（SKILL.md ステップ 8 の「PR body のメンテナンス」に従う。再取得 → 全置換に注意 → ずれた記述だけ直す）。
   - 返信は**単発 PR コメントではなく、該当行コメントへのスレッド返信**で返す：

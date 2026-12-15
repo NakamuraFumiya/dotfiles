@@ -271,7 +271,7 @@ PR 作成後に push をしたら（CodeRabbit CLI 対応の追加 commit、動�
 
 ## ステップ 10: レビュー完走（Copilot / CodeRabbit）
 
-**`$SHIP/review-reply.md` を読み、その手順に従う。** 必須 CI 通過を待って PR を Open（`gh pr ready`）し、レビューボットのコメント対応・Pre-merge checks の解消・（auto approve が設定されたリポジトリでは）approve が付くまでを面倒見る。詰まっても hard-stop せず、対応状況を完了報告に記す。
+**`$SHIP/review-reply.md` を読み、その手順に従う。** 必須 CI 通過を待って PR を Open（`gh pr ready`）し、レビューボットのコメント対応・Pre-merge checks の解消・（auto approve が設定されたリポジトリでは）approve が付くまでを面倒見る。CodeRabbit のレビュー回数の上限に当たったら、戻るのを待ってやり直し、approve まで続ける。それ以外で詰まっても hard-stop せず、対応状況を完了報告に記す。
 
 ## ステップ 11: worktree 後片付け
 

@@ -218,9 +218,10 @@ gh pr list --head <branch> --json number,url --limit 1
 gh pr create --draft --title "<title>" --body-file <body.md>
 ```
 
-- **タイトルは `[<リポジトリ名>] <type>: <要約> (<チケット ID>)`** の形式（例: `[my-app] feat: 設定画面に通知の項目を追加 (PROJ-123)`）。リポジトリ名は `gh repo view --json name` か remote URL から取る。リポジトリや CLAUDE.md にタイトルの規約があれば、そちらに従う。
-  - **チケット ID は、渡されたチケットそのものの番号にする。** sub issue を渡されたら sub issue の番号を書き、親の番号で代えない。ブランチ名（ステップ 2）も同じ。Linear などのチケット管理ツールは、タイトル・ブランチ名に書かれた番号の issue にだけ PR を紐付け、マージで Done にする。親の番号を書くと、sub issue は In Review のまま残る
-  - 1 本の PR で複数の issue を閉じるときは、タイトルに主な 1 つを書き、残りは本文の `## Ticket` に `Fixes PROJ-124` の形で 1 行ずつ足す（`Fixes` を付けた番号は、マージで一緒に閉じる）。閉じずに関連だけを示す issue は、`Fixes` を付けずにリンクで書く
+- **タイトルは `[<リポジトリ名>] <type>: <要約>`** の形式（例: `[my-app] feat: 設定画面に通知の項目を追加`）。リポジトリ名は `gh repo view --json name` か remote URL から取る。 リポジトリや CLAUDE.md にタイトルの規約があれば、そちらに従う。
+  - **タイトルにチケット ID は書かない。** チケットとの紐付けは、ブランチ名（ステップ 2）と本文の `## Ticket` で行う。Linear などのチケット管理ツールは、ブランチ名に書かれた番号の issue に PR を紐付け、マージで Done にする
+  - **ブランチ名のチケット ID は、渡されたチケットそのものの番号にする。** sub issue を渡されたら sub issue の番号を書き、親の番号で代えない。親の番号を書くと、sub issue は In Review のまま残る
+  - 1 本の PR で複数の issue を閉じるときは、ブランチ名に主な 1 つを書き、残りは本文の `## Ticket` に `Fixes PROJ-124` の形で 1 行ずつ足す（`Fixes` を付けた番号は、マージで一緒に閉じる）。閉じずに関連だけを示す issue は、`Fixes` を付けずにリンクで書く
 - body の構成は次のとおり。**先頭に `## Ticket`**、以降はリポジトリの PR テンプレート（`.github/PULL_REQUEST_TEMPLATE.md`）の見出しに従う：
 
 ```markdown

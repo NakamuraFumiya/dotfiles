@@ -261,6 +261,7 @@ bash "$SHIP/scripts/pr_attach.sh" "$WT" <PR 番号> <作業用ディレクトリ
 
 - `playwright-qa-generic` スキル（プロジェクト固有の版があればそちら）が入っていればそれを起動する。無ければ Playwright MCP（`browser_navigate` / `browser_snapshot` / `browser_take_screenshot` 等）で直接操作する。どちらも無ければ skip → TODO。
 - Playwright MCP が「Browser is already in use」で掴めないときは、リポジトリの `playwright` を使う **スクリプトを worktree 直下に置いて `node` で実行**する（`node_modules` の解決にリポジトリ直下である必要がある）。確認後にスクリプトは消す。
+- ページを離れるときの確認ダイアログ（`beforeunload`。未保存の入力があると出る）が開くと、以降の `browser_evaluate` やスクリーンショットが失敗する。出たら `browser_handle_dialog`（`accept: true`）で閉じてから続ける。
 - `playwright-qa-generic` の「後処理」のうち、画像の削除は PR がマージされるまで行わない（`evidence/` の画像は撮り直しと本文の差し替えに使う）。
 
 ### Figma・変更前との比較

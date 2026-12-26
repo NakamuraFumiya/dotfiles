@@ -84,7 +84,7 @@ cmd_start() {
     sleep 3
   done
 
-  echo "refuse: ${READY_TIMEOUT_SEC}s 以内に :$port が応答しなかった（ログ: $log）" >&2
+  echo "refuse: ${READY_TIMEOUT_SEC}s 以内に :$port が応答しなかった（ログ: ${log}）" >&2
   exit 1
 }
 

@@ -11,8 +11,9 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 前提: CodeRabbit の自動レビューは、設定によって「draft の間は走らない」「特定のラベルが付いたら走る」などの条件が付く。リポジトリにレビュー対応のルール（`.claude/` 配下のガイド・rules など）があれば**そちらを正**とし、この節と食い違う点はルール側に従う。
 
 1. **必須 CI を待つ**: `gh pr checks <n> --required --watch`。fail したら修正して push（修正の試行は最大 2 回）。それでも通らなければ **draft のまま** TODO を完了報告に残して終了する（CI 未通過の PR を Open しない）。ステップ 6 で「⚠️ CI 未通過」を注記した PR も同様に Open せず人間に委ねる
+   - draft の PR では必須チェックを動かさないリポジトリがある（`gh pr checks --required` が全件 `skipping` を返してすぐ終わる）。そのときは、SKILL.md のステップ 6 で手元の CI 一式が通っていることを根拠に 2 の `gh pr ready` へ進み、Open のあとに `gh pr checks <n> --required --watch` で必須 CI の通過を待つ。fail したら上と同じく修正して push する（修正の試行は最大 2 回）。手元の CI が通っていない PR は、この分岐でも Open しない
 2. **`gh pr ready <n>` で draft を外す**（これで CodeRabbit のレビューと Pre-merge checks が走り出す）
-3. **Copilot の分を先に片付ける**: Copilot のレビューが設定されているリポジトリでは、`gh pr ready` の数分後には Copilot のレビューが着く。CodeRabbit の完了を待たずに `gh pr view <n> --json reviews` と行コメントを取得し、Copilot の指摘があれば「コメントの取得」「各指摘への対応」の手順で対応・返信する。**Copilot は CodeRabbit と無関係に走るので、CodeRabbit の完了を関門にして待たない**
+3. **Copilot の分を先に片付ける**: Copilot のレビューが設定されているリポジトリでは、`gh pr ready` の数分後には Copilot のレビューが着く。Copilot の利用枠が足りないと、「利用枠不足でレビューできない」旨の本文だけのレビューが付く。これは指摘なしとして扱い、完了報告に「Copilot は利用枠不足で未実行」と書く。CodeRabbit の完了を待たずに `gh pr view <n> --json reviews` と行コメントを取得し、Copilot の指摘があれば「コメントの取得」「各指摘への対応」の手順で対応・返信する。**Copilot は CodeRabbit と無関係に走るので、CodeRabbit の完了を関門にして待たない**
 4. **CodeRabbit のレビュー完了を待つ**: 間隔を置いてポーリングする（60 秒間隔・15 分目安。待機手段が無い環境では数回に分けて確認する）。始まらない・進まないときは、まず CodeRabbit のレビュー回数の上限に当たっていないかを確かめる（下の「上限に当たったとき」）。上限が原因なら終了せず、戻るのを待ってやり直す。上限以外の理由で始まらないとき（必須 CI が通っていない、draft のまま、CodeRabbit の設定でレビューの対象外になっている等）は、コマンド投稿で急かさず、状況を報告して終了する。進行は次の順で判断する：
    - **リポジトリがレビューの開始をラベルで制御している場合**（`.coderabbit.yaml` の `auto_review.labels` などでラベルを起点にし、`.github/workflows/` の workflow が必須 CI の結果を見てそのラベルを付け外ししている）は、**ラベルの遷移**で判断する。この構成では、ラベルが付くまで（draft の間も、Open 直後で必須 CI がまだ走っている間も）CodeRabbit のチェックは「ラベル設定によりスキップ」の結論のままになる。この結論はスキップの証拠にならない。必須 CI が全て pass しても開始のラベルが付かないときだけ、スキップとみなして 15 分待たずに打ち切り、Copilot 分の対応を完了させて報告する
    - **ラベルで判断できるのは、リポジトリ自身がラベルを付けている場合だけ**。判定の前に、ラベルを付け外しする workflow と `.coderabbit.yaml` の設定があるかを確かめる。無いリポジトリではラベルは一生付かないので、ラベル不在をスキップとみなさない。その場合は CodeRabbit のチェックの結論（`Review in progress` → `Review completed` など）で進行を判断する
@@ -25,7 +26,7 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 
      手順：
      1. PR に `@coderabbitai rate limit` とコメントし、返信から残り時間を読む。上限中は「Your next review will be available in N minutes.」、戻っていれば「Reviews are available now.」が返る
-     2. 上限中なら、N 分に数分の余裕を足して待つ。上限中に `@coderabbitai review` を投げない（「Action not completed: Review rate limited」で弾かれるだけで、レビューは始まらない）
+     2. 上限中なら、N 分に数分の余裕を足して待つ。返ってくる残り時間は途中で変わる（聞き直すと、前の答えより大きく縮んでいることがある）。待ち終えたら 1 の `@coderabbitai rate limit` をもう一度投げ、まだ上限中なら新しい残り時間で待ち直す。上限中に `@coderabbitai review` を投げない（「Action not completed: Review rate limited」で弾かれるだけで、レビューは始まらない）
      3. 戻ったら `@coderabbitai review` を **1 回だけ**コメントする。上限が戻っても、レビューは自動では始まらない
      4. description が `Review in progress` になったこと（ラベルで制御しているリポジトリでは、ラベルがレビュー中のものに進んだこと）を確かめて、レビュー完了を待つポーリングに戻る。数分たっても進まなければ 1 からやり直す
 
@@ -50,7 +51,7 @@ draft PR 作成後、PR を Open してレビューボット（Copilot / CodeRab
 
 - まず `gh pr view <PR> --json reviews,comments` と `gh api repos/{owner}/{repo}/pulls/{n}/comments --paginate`（行コメント）を確認する。
 - まだ付いていなければ 30〜60 秒ほど待って再取得を数回試みる。それでも無ければ「まだコメント無し」と完了報告に記して終了する（無理に待ち続けない）。
-- **login の完全一致に注意**: CodeRabbit の行コメントの author login は `coderabbitai[bot]`（`[bot]` 付き）。`== "coderabbitai"` で絞ると漏れて「行コメント無し」と誤判定するので、`--paginate` で全件出して path/line で対応付ける。Copilot は `Copilot`。
+- **login の完全一致に注意**: CodeRabbit の行コメントの author login は `coderabbitai[bot]`（`[bot]` 付き）。`== "coderabbitai"` で絞ると漏れて「行コメント無し」と誤判定するので、`--paginate` で全件出して path/line で対応付ける。Copilot は、行コメントが `Copilot`、レビュー本体（reviews）が `copilot-pull-request-reviewer`（取得の仕方で `[bot]` が付くことがある）と、場所によって login が違う。両方で拾う。
 - CodeRabbit は指摘をレビュー本文（reviews）と行コメント（comments）の両方に出す。**指摘の把握は両方から、返信は行コメントのスレッドへ**。行コメントに対応物が無い本文だけの指摘には、PR コメントで 1 回だけ返す。
 
 ## 各指摘への対応

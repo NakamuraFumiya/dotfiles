@@ -10,11 +10,11 @@ SUMMARY=${2:?usage: worktree.sh <TICKET> <branch-summary>}
 
 # パス・ref にそのまま埋め込む値なので、形式を先に検証する（../ 等の混入を拒否）
 if ! [[ "$TICKET" =~ ^[A-Za-z][A-Za-z0-9]*-[0-9]+$ ]]; then
-  echo "refuse: チケット ID の形式が不正: $TICKET（例: PROJ-123）" >&2
+  echo "refuse: チケット ID の形式が不正: ${TICKET}（例: PROJ-123）" >&2
   exit 1
 fi
 if ! [[ "$SUMMARY" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-  echo "refuse: summary の形式が不正: $SUMMARY（英数字・ハイフン等のみ）" >&2
+  echo "refuse: summary の形式が不正: ${SUMMARY}（英数字・ハイフン等のみ）" >&2
   exit 1
 fi
 
@@ -58,9 +58,13 @@ if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BR"; then
   git -C "$MAIN" worktree add "$WT" "$BR" >&2
 elif git -C "$MAIN" ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
   # リモートにだけ存在（別マシン・worktree 削除後の再実行）→ その履歴から復元する。
-  # 既定ブランチ起点で作り直すと別履歴になり push が拒否されるため
-  git -C "$MAIN" fetch -q origin "$BR"
-  git -C "$MAIN" worktree add --track -b "$BR" "$WT" "origin/$BR" >&2
+  # 既定ブランチ起点で作り直すと別履歴になり push が拒否されるため。
+  # 取得先は上の既定ブランチと同じ理由で明示する（--single-branch の clone では origin/$BR が作られない）
+  git -C "$MAIN" fetch -q origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+  # --track は既定の refspec に無いブランチを追跡先にできず失敗するので、追跡先は設定に直接書く
+  git -C "$MAIN" worktree add --no-track -b "$BR" "$WT" "origin/$BR" >&2
+  git -C "$MAIN" config "branch.$BR.remote" origin
+  git -C "$MAIN" config "branch.$BR.merge" "refs/heads/$BR"
 else
   git -C "$MAIN" worktree add -b "$BR" "$WT" "origin/$BASE" >&2
 fi

@@ -1,6 +1,6 @@
 ---
 name: issue-split
-description: DesignDoc の「Issue 構成」をもとに、Linear の実装 issue をリポジトリ単位で起票する。「issue を切って」「実装チケットを起票して」「/issue-split <DesignDoc URL or チケット>」で呼び出す。フェーズをマイルストーンで表し、blockedBy は本当に着手を止める依存だけに張り、起票後に DesignDoc の表へ ID を書き戻す
+description: DesignDoc の「Issue 構成」をもとに、Linear の実装 issue をリポジトリ単位で起票する。「issue を切って」「実装チケットを起票して」「/issue-split DesignDocのURLかチケットID」で呼び出す。フェーズをマイルストーンで表し、blockedBy は本当に着手を止める依存だけに張り、起票後に DesignDoc の表へ ID を書き戻す
 ---
 
 # 実装 issue の分割・起票

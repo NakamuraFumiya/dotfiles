@@ -1,6 +1,6 @@
 ---
 name: minispec
-description: Use when チケットやプロジェクトから「何を作るか・なぜ」を決める Minispec を Linear のプロジェクトドキュメントとして書くとき。「Minispec を作って」「仕様をまとめて」「/minispec <チケット>」で呼び出す。模倣元のマニュアル・既存プロダクトの現状・Figma を読み、Goals / Non-Goals / Workflow / PdM 論点の構成で書き、チケットに添付する。DesignDoc（/designdoc）の前段で、仕様が未確定なら先にこれを使う
+description: Use when チケットやプロジェクトから「何を作るか・なぜ」を決める Minispec を Linear のプロジェクトドキュメントとして書くとき。「Minispec を作って」「仕様をまとめて」「/minispec チケットID」で呼び出す。模倣元のマニュアル・既存プロダクトの現状・Figma を読み、Goals / Non-Goals / Workflow / PdM 論点の構成で書き、チケットに添付する。DesignDoc（/designdoc）の前段で、仕様が未確定なら先にこれを使う
 ---
 
 # Minispec 作成

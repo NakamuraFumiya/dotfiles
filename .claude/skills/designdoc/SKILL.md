@@ -1,6 +1,6 @@
 ---
 name: designdoc
-description: Minispec（仕様）を実装設計に落とす DesignDoc を Linear のプロジェクトドキュメントとして作る。「DesignDoc を作って」「設計ドキュメントを書いて」「/designdoc <チケット>」で呼び出す。コードを裏取りしてから Google 流の構成（Context and scope / Goals and non-goals / The actual design / Alternatives considered）で書き、チケットに添付する
+description: Minispec（仕様）を実装設計に落とす DesignDoc を Linear のプロジェクトドキュメントとして作る。「DesignDoc を作って」「設計ドキュメントを書いて」「/designdoc チケットID」で呼び出す。コードを裏取りしてから Google 流の構成（Context and scope / Goals and non-goals / The actual design / Alternatives considered）で書き、チケットに添付する
 ---
 
 # DesignDoc 作成

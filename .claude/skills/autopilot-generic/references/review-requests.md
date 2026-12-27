@@ -9,6 +9,11 @@ SKILL.md のステップ 2〜3 のうち、CodeRabbit のレビューが PR の�
 - **PR 1 本につき `${AUTOPILOT_REVIEW_INTERVAL_MIN:-60}` 分に 1 回まで**。CodeRabbit のレビューの枠は 1 時間に 1 回で、15 分ごとの起動のたびに依頼すると、枠が戻っていないのに依頼を重ねるため
 - **CodeRabbit が「次のレビューが使える時刻」を返していたら、その時刻まで依頼しない**。`collect_prs.sh` が、CodeRabbit のコメントのうち「Next included review available in N minutes」（または「next review will be available in N minutes」）を含む最新のものから `coderabbit_limit`（`at` はそのコメントの時刻、`until` は使えるようになる時刻）を出す
 
+CodeRabbit の枠は PR ごとではなく、アカウント全体で数えられる。同じアカウントのほかの PR（ほかのリポジトリのものを含む）がレビューされると、この PR の枠も無くなる。だから：
+
+- **1 回の起動で依頼するのは 1 本だけ**。`due` が exit 0 の PR が 2 本以上あれば、マージに最も近い 1 本（approve だけが足りない PR、同じなら古い PR）に依頼し、残りは状態の一覧に「CodeRabbit の枠が空くのを待つ」と書く。続けて頼んでも 2 本目は枠切れで断られ、次の枠の時刻が後ろへずれるだけのため
+- 依頼のあと、CodeRabbit の commit status がいったん `Review in progress` になってから枠切れに変わることがある。始まったことだけでレビュー済みとせず、レビューが先端に付いたか（`coderabbit_on_head`）で確かめる
+
 記録は `scripts/review_requests.sh` が PR ごとに持つ（最後に依頼した時刻と、レビューが先端に付かないまま依頼した回数。中身はスクリプトの冒頭）。
 
 ## 記録を合わせる（ステップ 2 の判定の前）
@@ -37,6 +42,7 @@ bash "$AUTOPILOT/scripts/review_requests.sh" due <URL> <coderabbit_limit.until>
 | 3 | 依頼を使い切った | 依頼しない。報告の「してほしいこと」に `review_stuck` として載せる |
 
 - 先端の commit の CodeRabbit の commit status が `Review rate limited` や `Usage spending policy blocked review` でも、依頼をやめる理由にしない。この表示は、1 時間に 1 回の枠を使い切っているときにも出る（利用の制限で止まったと読んで人に聞いた PR が、枠が空いてから 1 回依頼したらレビューが走った）。枠が空く時刻は `coderabbit_limit` で分かり、分からなくても 60 分の間隔で依頼すれば、空いた枠で走る
+- `@coderabbitai review` に CodeRabbit が「Already reviewed the last commit」と返した PR（レビューは済んでいて approve だけが無い）には、次は `@coderabbitai full review` で依頼する。同じ commit に `review` を重ねても、CodeRabbit は何もせずに同じ返事を返すため。リポジトリのガイドが `full review` を禁じていれば依頼せず、報告の「してほしいこと」に `review_stuck` として載せる
 - 枠が空く時刻を確かめるために `@coderabbitai rate limit` を投稿しない。時刻は CodeRabbit がすでに返したコメントから読めるので、毎回聞くとコメントが増えるだけのため
 
 ## サブエージェントが依頼するとき（ステップ 3）

@@ -200,6 +200,7 @@ bash "$AUTOPILOT/scripts/parked.sh" list
 - 更新が止まっているだけの Open の PR は、ほかの PR と同じ表で進める。レビューが付かない・CI が落ちたままなど、途中で詰まって止まったものが多く、そこで人に聞くと approve までの道のりで人を待たせるため（設計原則）。進める操作はどれもやり直せる。人が寝かせたい PR は draft に戻す。draft で更新が止まっている PR だけを、人が寝かせたものとして触らない。Open にする操作は人の意図に反しうるため。
 - `base.merge_state` が `UNKNOWN`（GitHub がまだマージできるかを計算していない）の PR は、「マージ可」にも面倒見の `DIRTY` にも数えず、次の巡回で判定する。
 - base が進んだだけ（`base.behind_by` が 1 以上、`base.merge_state` が `BEHIND`）では面倒見の対象にしない。巡回のたびに base を取り込んで push すると、CI と CodeRabbit のレビュー回数を毎回使うため。base の取り込みは、ほかの理由で面倒を見るときに `review-reply.md` の手順の中で行われるぶんだけにする。
+  - 例外：「マージ可の条件」を満たす PR が `BEHIND` のときは、マージ可と報告する前に、base の取り込みのために面倒を見る。GitHub が `BEHIND` を返すのは、base が最新でないとマージできない設定のリポジトリだけで、取り込まないとマージできないため。同じリポジトリで当てはまる PR が 2 本以上あれば、1 回の起動で取り込むのは古い 1 本だけにする。1 本マージするたびに残りがまた `BEHIND` になるので、まとめて取り込むと CI と CodeRabbit の枠を無駄に使う
 - `unresolved_threads.human` だけが残る PR は、人のコメントに無人で返信しないため、面倒見の対象にしない（ship-generic の `review-reply.md` と同じ扱い）。autopilot に打てる手が無いので、状態の一覧の「人の対応待ち」と報告の「してほしいこと」（`human`）に載せる。
 - `depends_on` に OPEN の PR がある stacked PR でも、判定は同じ表で行う。base の遅れの取り込みは ship-generic の `review-reply.md` に任せる。
 - 画面を変える PR を、approve と CI だけで「マージ可」にしないのは、approve がコードを読んで出るもので、画面が意図どおりかを見ていないため。画面を変えるかは `visual` の値だけで決め、AI の判断で「見た目は変わらない」と上書きしない。
